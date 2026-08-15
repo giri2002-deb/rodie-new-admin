@@ -34,7 +34,7 @@ export default function Settings() {
   ];
 
   return (
-    <div className="settings-page" style={{ textAlign: 'left', maxWidth: '600px', margin: '0 auto' }}>
+    <div className="settings-page" style={{ textAlign: 'left', maxWidth: '100%', margin: '0 auto' }}>
       <div className="wizard-header">
         <button className="back-btn-text" onClick={() => navigate('/profile')}>
           <ArrowLeft size={18} /> Back

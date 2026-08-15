@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { LocationService, PackageService, OrderService, PaymentService } from '../../services/api';
 import MapPlaceholder from '../../components/MapPlaceholder';
 import Modal from '../../components/Modal';
+import ImageEditorModal from '../../components/ImageEditorModal';
 import { ArrowLeft, Check, Camera, Trash2, MapPin, Search, AlertCircle, CreditCard, Wallet, Smartphone, ShieldCheck, Loader2 } from 'lucide-react';
 
 export default function SendPackage() {
@@ -28,6 +29,8 @@ export default function SendPackage() {
   ]);
   const [selectedChips, setSelectedChips] = useState(['Fragile', 'Keep Dry']);
   const handlingChips = ['Fragile', 'Keep Upright', 'Keep Dry', 'This Side Up', 'Handle With Care'];
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [tempImage, setTempImage] = useState(null);
 
   // --- STEP 2 STATE: Route Details ---
   const [pickupQuery, setPickupQuery] = useState('Salem, Tamil Nadu');
@@ -94,11 +97,16 @@ export default function SendPackage() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setPhotos(prev => [...prev, reader.result]);
+      setTempImage(reader.result);
+      setEditorOpen(true);
     };
     if (files[0]) {
       reader.readAsDataURL(files[0]);
     }
+  };
+
+  const handleSaveEditedImage = (editedDataUrl) => {
+    setPhotos(prev => [...prev, editedDataUrl]);
   };
 
   const removePhoto = (idx) => {
@@ -965,6 +973,13 @@ export default function SendPackage() {
           }
         }
       `}</style>
+
+      <ImageEditorModal
+        isOpen={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        imageSrc={tempImage}
+        onSave={handleSaveEditedImage}
+      />
     </div>
   );
 }

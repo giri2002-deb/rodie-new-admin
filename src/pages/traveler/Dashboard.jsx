@@ -33,7 +33,7 @@ export default function TravelerDashboard() {
 
   return (
     <div className="traveler-dashboard-page">
-      <div className="dashboard-hero-card card-premium" style={{ borderLeftColor: 'var(--color-success)' }}>
+      <div className="dashboard-hero-card card-premium" style={{ borderLeftColor: 'var(--color-success)',padding :'12px',margin :'12px' }}>
         <div className="hero-greeting">
           <div>
             <h1 className="hero-welcome">Welcome, {currentUser.name}!</h1>

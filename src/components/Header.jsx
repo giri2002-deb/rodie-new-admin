@@ -38,12 +38,12 @@ export default function Header({ toggleMobileSidebar }) {
               <span className={`nav-link ${isActive('/dashboard') || isActive('/traveler') ? 'active' : ''}`} onClick={() => navigate(currentRole === 'TRAVELER' ? '/traveler' : '/dashboard')}>
                 Home
               </span>
-              <span className={`nav-link ${isActive('/orders') ? 'active' : ''}`} onClick={() => navigate('/orders')}>
+              {/* <span className={`nav-link ${isActive('/orders') ? 'active' : ''}`} onClick={() => navigate('/orders')}>
                 Orders
               </span>
               <span className={`nav-link ${isActive('/tracking') ? 'active' : ''}`} onClick={() => navigate('/orders?tab=active')}>
                 Tracking
-              </span>
+              </span> */}
               {currentRole === 'SENDER' ? (
                 <span className={`nav-link ${isActive('/traveler/packages') ? 'active' : ''}`} onClick={() => navigate('/traveler/packages')}>
                   Find Travelers

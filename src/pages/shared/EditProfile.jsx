@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { UserService } from '../../services/api';
+import ImageEditorModal from '../../components/ImageEditorModal';
 import { ArrowLeft, User, Mail, Phone, MapPin, Camera, Loader2 } from 'lucide-react';
 
 export default function EditProfile() {
@@ -25,6 +26,8 @@ export default function EditProfile() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [tempImage, setTempImage] = useState(null);
 
   const handleAvatarChange = (e) => {
     const files = e.target.files;
@@ -32,9 +35,14 @@ export default function EditProfile() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setProfileImage(reader.result);
+      setTempImage(reader.result);
+      setEditorOpen(true);
     };
     reader.readAsDataURL(files[0]);
+  };
+
+  const handleSaveEditedImage = (editedDataUrl) => {
+    setProfileImage(editedDataUrl);
   };
 
   const handleSubmit = async (e) => {
@@ -70,7 +78,7 @@ export default function EditProfile() {
   };
 
   return (
-    <div className="edit-profile-page" style={{ textAlign: 'left', maxWidth: '500px', margin: '0 auto' }}>
+    <div className="edit-profile-page" style={{ textAlign: 'left', maxWidth: '100%', margin: '0 auto' }}>
       <div className="wizard-header">
         <button className="back-btn-text" onClick={() => navigate('/profile')}>
           <ArrowLeft size={18} /> Back
@@ -165,6 +173,13 @@ export default function EditProfile() {
         </button>
 
       </form>
+
+      <ImageEditorModal
+        isOpen={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        imageSrc={tempImage}
+        onSave={handleSaveEditedImage}
+      />
     </div>
   );
 }

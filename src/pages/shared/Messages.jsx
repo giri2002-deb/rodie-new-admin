@@ -16,6 +16,7 @@ export default function Messages() {
   const [activeOrderId, setActiveOrderId] = useState(initialOrderId);
   const [activeUserId, setActiveUserId] = useState(initialUserId);
   const [inputText, setInputText] = useState('');
+  const [showChatOnMobile, setShowChatOnMobile] = useState(!!initialOrderId);
   
   const messagesEndRef = useRef(null);
 
@@ -124,6 +125,7 @@ export default function Messages() {
                   onClick={() => {
                     setActiveOrderId(conv.orderId);
                     setActiveUserId(conv.partnerUser.id);
+                    setShowChatOnMobile(true);
                   }}
                 >
                   <img src={conv.partnerUser.profileImage} alt={conv.partnerUser.name} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
@@ -152,6 +154,23 @@ export default function Messages() {
               
               {/* Chat Header */}
               <div className="chat-header">
+                <button
+                  type="button"
+                  className="mobile-back-to-list-btn"
+                  onClick={() => setShowChatOnMobile(false)}
+                  style={{
+                    display: 'none',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--color-primary)',
+                    marginRight: '12px',
+                    cursor: 'pointer',
+                    padding: 0,
+                    alignItems: 'center'
+                  }}
+                >
+                  <ArrowLeft size={20} />
+                </button>
                 <img src={activePartnerUser.profileImage} alt={activePartnerUser.name} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid var(--color-primary)' }} />
                 <div>
                   <h4 className="card-title font-bold" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '15px' }}>
@@ -245,7 +264,16 @@ export default function Messages() {
             height: calc(100vh - 240px);
           }
           .chat-conversations-list {
-            display: none; /* In high-fidelity we could show back buttons, but on mobile we default to the active chat drawer */
+            display: ${showChatOnMobile ? 'none' : 'flex'} !important;
+            width: 100% !important;
+          }
+          .chat-window-wrapper {
+            display: ${showChatOnMobile ? 'block' : 'none'} !important;
+            width: 100% !important;
+            height: 100%;
+          }
+          .mobile-back-to-list-btn {
+            display: inline-flex !important;
           }
         }
       `}</style>

@@ -42,7 +42,7 @@ export default function Notifications() {
   };
 
   return (
-    <div className="notifications-page" style={{ textAlign: 'left', maxWidth: '600px', margin: '0 auto' }}>
+    <div className="notifications-page" style={{ textAlign: 'left', maxWidth: '100%', margin: '0 auto' }}>
       <div className="wizard-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
           <button className="back-btn-text" onClick={() => navigate(-1)}>

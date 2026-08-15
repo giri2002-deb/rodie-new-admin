@@ -79,7 +79,7 @@ export default function Verification() {
   };
 
   return (
-    <div className="verification-page" style={{ textAlign: 'left', maxWidth: '500px', margin: '0 auto' }}>
+    <div className="verification-page" style={{ textAlign: 'left', maxWidth: '100%', margin: '0 auto' }}>
       <div className="wizard-header">
         <button className="back-btn-text" onClick={() => navigate('/profile')}>
           <ArrowLeft size={18} /> Back

@@ -24,7 +24,7 @@ const initialUsers = [
     role: 'TRAVELER',
     profileImage: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?w=150',
     verified: true,
-    rating: 4.8,
+    rating: 3.5,
     joined: '2026-02-15'
   },
   {

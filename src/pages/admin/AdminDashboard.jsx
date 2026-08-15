@@ -225,6 +225,12 @@ export default function AdminDashboard() {
             grid-template-columns: 1fr !important;
           }
         }
+
+        @media (max-width: 768px) {
+          .admin-dashboard-page .grid-4 {
+            grid-template-columns: 1fr !important;
+          }
+        }
       `}</style>
     </div>
   );
