@@ -224,6 +224,26 @@ h1, h2, h3, h4, h5, h6 {
   cursor: not-allowed;
 }
 
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-icon-left {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  z-index: 1;
+  color: var(--color-text-secondary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.form-control.padded-left {
+  padding-left: 44px;
+}
+
 .form-error {
   color: var(--color-error);
   font-size: 12.5px;
@@ -750,3 +770,33 @@ h1, h2, h3, h4, h5, h6 {
 .back-btn-text:hover svg {
   transform: translateX(-3px);
 }
+
+/* Traveler Mode Variables Override */
+html.role-traveler {
+  --color-primary: #FF7A00;
+  --color-primary-hover: #E06B00;
+  --color-primary-light: rgba(255, 122, 0, 0.15);
+  --shadow-premium: 0 20px 25px -5px rgba(255, 122, 0, 0.08), 0 10px 10px -5px rgba(0, 0, 0, 0.02);
+}
+
+html.role-traveler.dark {
+  --shadow-premium: 0 20px 25px -5px rgba(255, 122, 0, 0.05), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+}
+
+/* Unique Traveler Styling Details */
+html.role-traveler .desktop-header {
+  border-bottom: 2px solid var(--color-primary-light);
+}
+
+html.role-traveler .logo {
+  color: var(--color-primary);
+}
+
+html.role-traveler .sidebar-logo {
+  color: var(--color-primary);
+}
+
+html.role-traveler .traveler-bg {
+  background-color: var(--color-primary) !important;
+}
+
