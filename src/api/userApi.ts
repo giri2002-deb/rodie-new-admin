@@ -7,12 +7,12 @@ export const userApi = {
   },
 
   registerAsSender: async () => {
-    const { data } = await axiosClient.post('/users/me/roles/sender');
+    const { data } = await axiosClient.post('/users/roles/apply?role=SENDER');
     return data;
   },
 
   registerAsTraveler: async () => {
-    const { data } = await axiosClient.post('/users/me/roles/traveler');
+    const { data } = await axiosClient.post('/users/roles/apply?role=TRAVELER');
     return data;
   },
 
@@ -31,6 +31,7 @@ export const userApi = {
     username?: string;
     email?: string;
     mobile?: string;
+    base_location?: string;
     displayName?: string;
     photoURL?: string;
   }) => {

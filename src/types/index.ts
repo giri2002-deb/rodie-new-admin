@@ -3,11 +3,14 @@ export interface User {
   username: string;
   email: string;
   displayName: string;
+  name?: string;
   mobile: string;
+  base_location?: string;
   photoURL?: string;
   emailVerifiedStatus?: string;
   mobileVerifiedStatus?: string;
   roles: string[];
+  roleId?: number | string;
   role?: string;
   joined?: string;
   rating?: number;
@@ -25,6 +28,11 @@ export interface Parcel {
   deliveryDate: string;
   status: string;
   senderId: string;
+  distance?: number;
+  price?: number;
+  pickupDistanceKm?: number;
+  deliveryDistanceKm?: number;
+  trackingEvents?: TrackingEvent[];
 }
 
 export interface Route {
@@ -103,6 +111,41 @@ export interface TrackingEvent {
   createdAt: string;
 }
 
+export interface VerificationDocument {
+  documentType: string;
+  documentNumber?: string;
+  documentUrl?: string;
+  status?: string;
+}
+
+export type TravelerVerificationStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface TravelerVerification {
+  id?: number | string;
+  verificationId?: number | string;
+  verificationCode?: string;
+  status: TravelerVerificationStatus;
+  canAccessParcels: boolean;
+  rejectionReason?: string;
+  remarks?: string;
+  submittedAt?: string;
+  userName?: string;
+  userEmail?: string;
+  userMobile?: string;
+  fullName?: string;
+  phone?: string;
+  governmentIdType?: string;
+  governmentIdNumber?: string;
+  governmentIdUrl?: string;
+  selfieUrl?: string;
+  vehicleType?: string;
+  vehicleNumber?: string;
+  drivingLicenseNumber?: string;
+  drivingLicenseUrl?: string;
+  address?: string;
+  documents?: VerificationDocument[];
+}
+
 export interface TrackingResponse {
   parcelId: string;
   status: string;
@@ -110,14 +153,21 @@ export interface TrackingResponse {
 }
 
 export interface CreateParcelRequest {
+  publish?: boolean;
   pickupRegion: string;
   pickupAddress: string;
   pickupLocation?: string;
+  pickupLat?: number;
+  pickupLng?: number;
   deliveryRegion: string;
   deliveryAddress: string;
   deliveryLocation?: string;
+  destinationLat?: number;
+  destinationLng?: number;
   receiverName: string;
   receiverMobile: string;
+  title: string;
+  size: string;
   packageType: string;
   parcelType?: string;
   weight: number;

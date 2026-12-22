@@ -122,6 +122,9 @@ export default function SenderDashboard() {
           <div className="grid-2">
             {filteredParcels.map((parcel, index) => {
               const parcelId = parcel.parcelId ?? parcel.id ?? `parcel-${index}`;
+              const routeDistance = parcel.distance
+                ? (String(parcel.distance).includes('km') ? parcel.distance : `${parcel.distance} km`)
+                : '—';
               return (
               <div key={parcelId} className="card order-card card-hover">
                 <div className="order-card-header">
@@ -135,14 +138,14 @@ export default function SenderDashboard() {
                 <div className="order-route">
                   <div className="route-stop">
                     <span className="route-dot"></span>
-                    <span className="route-city">{parcel.pickupAddress?.split(',')[0] || 'Pickup'}</span>
+                    <span className="route-city">{(parcel.pickupAddress || parcel.pickupLocation)?.split(',')[0] || 'Pickup'}</span>
                   </div>
                   <div className="route-line-spacer">
-                    <span className="route-distance-text">{parcel.distance || '—'} km</span>
+                    <span className="route-distance-text">{routeDistance}</span>
                   </div>
                   <div className="route-stop">
                     <span className="route-dot destination"></span>
-                    <span className="route-city">{parcel.deliveryAddress?.split(',')[0] || 'Delivery'}</span>
+                    <span className="route-city">{(parcel.deliveryAddress || parcel.deliveryLocation)?.split(',')[0] || 'Delivery'}</span>
                   </div>
                 </div>
 
@@ -151,7 +154,7 @@ export default function SenderDashboard() {
                 <div className="order-card-details">
                   <div className="detail-item">
                     <span className="detail-label">Package:</span>
-                    <span className="detail-val">{parcel.description?.slice(0, 25) || 'N/A'}</span>
+                    <span className="detail-val">{parcel.title || parcel.description?.slice(0, 25) || 'N/A'}</span>
                   </div>
                   <div className="detail-grid-row">
                     <div className="detail-item">

@@ -32,6 +32,26 @@ export default function Sidebar() {
   const unreadCount = notifications.filter(n => n.status === 'UNREAD').length;
 
   const renderNavItems = () => {
+    if (currentRole === 'SUPER_ADMIN') {
+      return (
+        <>
+          <div className="sidebar-section-title">Super Admin Management</div>
+          <div className={`sidebar-item ${isActive('/super-admin') ? 'active' : ''}`} onClick={() => navigate('/super-admin')}>
+            <LayoutDashboard size={18} /> <span>Super Dashboard</span>
+          </div>
+          <div className={`sidebar-item ${isActive('/super-admin/users') ? 'active' : ''}`} onClick={() => navigate('/super-admin/users')}>
+            <Users size={18} /> <span>Manage Users</span>
+          </div>
+          <div className={`sidebar-item ${isActive('/super-admin/admins') ? 'active' : ''}`} onClick={() => navigate('/super-admin/admins')}>
+            <ClipboardList size={18} /> <span>Manage Admins</span>
+          </div>
+          <div className={`sidebar-item ${isActive('/admin') ? 'active' : ''}`} onClick={() => navigate('/admin')}>
+            <LayoutDashboard size={18} /> <span>Admin View</span>
+          </div>
+        </>
+      );
+    }
+
     if (currentRole === 'ADMIN') {
       return (
         <>
@@ -42,8 +62,8 @@ export default function Sidebar() {
           <div className={`sidebar-item ${isActive('/admin/users') ? 'active' : ''}`} onClick={() => navigate('/admin/users')}>
             <Users size={18} /> <span>Users CRUD</span>
           </div>
-          <div className={`sidebar-item ${isActive('/admin/travelers') ? 'active' : ''}`} onClick={() => navigate('/admin/travelers')}>
-            <ClipboardList size={18} /> <span>Travelers Verification</span>
+          <div className={`sidebar-item ${isActive('/admin/verifications') ? 'active' : ''}`} onClick={() => navigate('/admin/verifications')}>
+            <ClipboardList size={18} /> <span>KYC Review Queue</span>
           </div>
           <div className={`sidebar-item ${isActive('/admin/orders') ? 'active' : ''}`} onClick={() => navigate('/admin/orders')}>
             <Package size={18} /> <span>Orders Panel</span>
@@ -56,9 +76,6 @@ export default function Sidebar() {
           </div>
           <div className={`sidebar-item ${isActive('/admin/payments') ? 'active' : ''}`} onClick={() => navigate('/admin/payments')}>
             <CreditCard size={18} /> <span>Payments Ledger</span>
-          </div>
-          <div className={`sidebar-item ${isActive('/admin/api') ? 'active' : ''}`} onClick={() => navigate('/admin/api')}>
-            <ClipboardList size={18} /> <span>API List</span>
           </div>
         </>
       );
@@ -113,31 +130,35 @@ export default function Sidebar() {
       <nav className="sidebar-menu">
         {renderNavItems()}
 
-        <hr className="sidebar-divider" />
-
-        <div className="sidebar-section-title">Settings & Account</div>
-        <div className={`sidebar-item ${isActive('/notifications') ? 'active' : ''}`} onClick={() => navigate('/notifications')}>
-          <Bell size={18} />
-          <span>Notifications</span>
-          {unreadCount > 0 && <span className="sidebar-badge">{unreadCount}</span>}
-        </div>
-        <div className={`sidebar-item ${isActive('/profile') ? 'active' : ''}`} onClick={() => navigate('/profile')}>
-          <User size={18} />
-          <span>Profile</span>
-        </div>
-        <div className={`sidebar-item ${isActive('/settings') ? 'active' : ''}`} onClick={() => navigate('/settings')}>
-          <Settings size={18} />
-          <span>Settings</span>
-        </div>
-        <div className={`sidebar-item ${isActive('/support') ? 'active' : ''}`} onClick={() => navigate('/settings?tab=help')}>
-          <HelpCircle size={18} />
-          <span>Help & Support</span>
-        </div>
+        {currentRole !== 'ADMIN' && (
+          <>
+            <hr className="sidebar-divider" />
+            <div className="sidebar-section-title">Settings & Account</div>
+            <div className={`sidebar-item ${isActive('/notifications') ? 'active' : ''}`} onClick={() => navigate('/notifications')}>
+              <Bell size={18} />
+              <span>Notifications</span>
+              {unreadCount > 0 && <span className="sidebar-badge">{unreadCount}</span>}
+            </div>
+            <div className={`sidebar-item ${isActive('/profile') ? 'active' : ''}`} onClick={() => navigate('/profile')}>
+              <User size={18} />
+              <span>Profile</span>
+            </div>
+            <div className={`sidebar-item ${isActive('/settings') ? 'active' : ''}`} onClick={() => navigate('/settings')}>
+              <Settings size={18} />
+              <span>Settings</span>
+            </div>
+            <div className={`sidebar-item ${isActive('/support') ? 'active' : ''}`} onClick={() => navigate('/settings?tab=help')}>
+              <HelpCircle size={18} />
+              <span>Help & Support</span>
+            </div>
+          </>
+        )}
 
         <div className="sidebar-item logout-item" onClick={() => { logout(); navigate('/'); }}>
           <LogOut size={18} />
           <span>Logout</span>
         </div>
+
       </nav>
 
       <style>{`

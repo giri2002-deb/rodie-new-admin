@@ -7,9 +7,11 @@ import { ArrowLeft, Send, MessageSquare, ShieldCheck } from 'lucide-react';
 export default function Messages() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { currentUser } = useApp();
+  const { currentUser, currentRole } = useApp();
 
   const initialChatId = searchParams.get('chatId');
+  const initialOrderId = searchParams.get('orderId');
+  const isValidOrderId = !!initialOrderId && initialOrderId !== 'undefined' && initialOrderId !== 'null' && initialOrderId !== '';
 
   const [chats, setChats] = useState<any[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(initialChatId);
@@ -20,8 +22,22 @@ export default function Messages() {
 
   useEffect(() => {
     if (!currentUser) { navigate('/login'); return; }
-    loadChats();
-  }, [currentUser, navigate]);
+    
+    const initializeChat = async () => {
+      if (isValidOrderId) {
+        try {
+          // If a chat for this order already exists, backend will either create or return it.
+          // In some cases, chatApi.create handles the chat setup gracefully.
+          await chatApi.create(initialOrderId!);
+        } catch (err) {
+          console.log('Chat setup note:', err);
+        }
+      }
+      loadChats();
+    };
+
+    initializeChat();
+  }, [currentUser, navigate, isValidOrderId, initialOrderId]);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -33,12 +49,39 @@ export default function Messages() {
     if (activeChatId) loadMessages(activeChatId);
   }, [activeChatId]);
 
+  const normalizeChat = (chat: any) => {
+    const id = chat?.id ?? chat?.chatId ?? chat?.chat_id;
+    return {
+      ...chat,
+      id,
+      chatId: id,
+      parcelId: chat?.parcelId ?? chat?.parcel_id ?? chat?.parcel?.id,
+      lastMessage: chat?.lastMessage ?? chat?.latestMessage ?? chat?.last_message ?? chat?.messageText ?? chat?.content ?? 'No messages yet'
+    };
+  };
+
+  const normalizeMessage = (msg: any) => ({
+    ...msg,
+    senderId: msg?.senderId ?? msg?.userId ?? msg?.sender?.id ?? null,
+    senderName: msg?.senderName ?? msg?.sender?.name ?? msg?.sender?.displayName ?? '',
+    content: msg?.content ?? msg?.messageText ?? msg?.text ?? '',
+    createdAt: msg?.createdAt ?? msg?.timestamp ?? msg?.sentAt ?? ''
+  });
+
   const loadChats = async () => {
     try {
       const data = await chatApi.getMyChats();
-      setChats(data || []);
-      if (!activeChatId && data && data.length > 0) {
-        setActiveChatId(data[0].id);
+      const normalized = (data || []).map(normalizeChat);
+      const deduped = Array.from(new Map(
+        normalized.map(chat => [
+          String(chat?.parcelId ?? chat?.id ?? chat?.chatId ?? 'unknown-chat'),
+          chat
+        ])
+      ).values());
+
+      setChats(deduped);
+      if (!activeChatId && deduped.length > 0) {
+        setActiveChatId(deduped[0].id);
       }
     } catch (err) {
       console.error('Failed to load chats', err);
@@ -50,7 +93,7 @@ export default function Messages() {
   const loadMessages = async (chatId: string) => {
     try {
       const data = await chatApi.getChatHistory(chatId);
-      setMessages(data || []);
+      setMessages((data || []).map(normalizeMessage));
     } catch (err) {
       console.error('Failed to load messages', err);
     }
@@ -60,9 +103,11 @@ export default function Messages() {
     e.preventDefault();
     if (!inputText.trim() || !activeChatId) return;
     try {
-      await chatApi.sendMessage(activeChatId, inputText.trim());
+      const trimmed = inputText.trim();
+      await chatApi.sendMessage(activeChatId, trimmed);
       setInputText('');
-      loadMessages(activeChatId);
+      await loadChats();
+      await loadMessages(activeChatId);
     } catch (err) {
       console.error('Failed to send message', err);
     }
@@ -150,12 +195,16 @@ export default function Messages() {
                   </div>
                 ) : (
                   messages.map((msg, idx) => {
-                    const isMe = String(msg.senderId) === String(currentUser.id);
+                    const normalized = normalizeMessage(msg);
+                    const isMe = (normalized.senderId && String(normalized.senderId) === String(currentUser.id)) ||
+                                 (normalized.senderName && normalized.senderName === (currentUser.displayName || currentUser.username));
+                    const ownRole = currentRole === 'TRAVELER' ? 'TRAVELER' : 'SENDER';
+                    const messageRole = isMe ? ownRole : ownRole === 'TRAVELER' ? 'SENDER' : 'TRAVELER';
                     return (
-                      <div key={idx} className={`chat-bubble ${isMe ? 'sent' : 'received'}`}>
-                        <div>{msg.content}</div>
+                      <div key={idx} className={`chat-bubble ${isMe ? 'sent' : 'received'} ${messageRole.toLowerCase()}`}>
+                        <div>{normalized.content || 'Message'}</div>
                         <span className="chat-time" style={{ fontSize: '9px', display: 'block', textAlign: 'right', marginTop: '4px', opacity: 0.8 }}>
-                          {msg.createdAt}
+                          {normalized.createdAt || 'Just now'}
                         </span>
                       </div>
                     );
@@ -255,6 +304,16 @@ export default function Messages() {
           color: var(--color-text);
           align-self: flex-start;
           border-bottom-left-radius: 4px;
+        }
+        .chat-bubble.sender {
+          background-color: #2563eb;
+          color: white;
+          border: 0;
+        }
+        .chat-bubble.traveler {
+          background-color: #c2410c;
+          color: white;
+          border: 0;
         }
         @media (max-width: 768px) {
           .chat-layout-grid { grid-template-columns: 1fr !important; height: calc(100vh - 240px); }

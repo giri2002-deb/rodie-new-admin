@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { deliveryApi } from '../../api/deliveryApi';
 import Modal from '../../components/Modal';
 import MapPlaceholder from '../../components/MapPlaceholder';
-import { ArrowLeft, Phone, MessageSquare, Compass, ShieldCheck, CheckCircle2, Star, Loader2, Sparkles } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Compass, CheckCircle2, Star, Loader2, Sparkles } from 'lucide-react';
 
 export default function ActiveDelivery() {
   const { id } = useParams<{ id: string }>();
@@ -14,8 +14,12 @@ export default function ActiveDelivery() {
 
   const [delivery, setDelivery] = useState<any>(() => location.state?.delivery || null);
   const [loading, setLoading] = useState(!location.state?.delivery);
-  const [otpCode, setOtpCode] = useState(['', '', '', '']);
+  const [otpCode, setOtpCode] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [generatedOtp, setGeneratedOtp] = useState('');
+  const [receiverMobile, setReceiverMobile] = useState('');
   const [verificationError, setVerificationError] = useState('');
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [rating, setRating] = useState(5);
@@ -39,7 +43,7 @@ export default function ActiveDelivery() {
         id: deliveryId,
         status: 'ASSIGNED'
       });
-    } catch (_) {
+    } catch {
       setDelivery({ deliveryId, id: deliveryId, status: 'ASSIGNED' });
       setVerificationError('Delivery details could not be loaded. Please retry the handover action.');
     } finally {
@@ -58,41 +62,14 @@ export default function ActiveDelivery() {
 
   if (!delivery) return null;
 
-  const handleOtpChange = (index: number, value: string) => {
-    const cleanVal = value.replace(/\D/g, '');
-    const newOtp = [...otpCode];
-    newOtp[index] = cleanVal;
-    setOtpCode(newOtp);
-    if (cleanVal && index < 3) {
-      const nextInput = document.getElementById(`active-otp-${index + 1}`);
-      if (nextInput) (nextInput as HTMLInputElement).focus();
-    }
-  };
-
-  const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !otpCode[index] && index > 0) {
-      const prevInput = document.getElementById(`active-otp-${index - 1}`);
-      if (prevInput) {
-        (prevInput as HTMLInputElement).focus();
-        const newOtp = [...otpCode];
-        newOtp[index - 1] = '';
-        setOtpCode(newOtp);
-      }
-    }
-  };
-
-  const handleConfirmPickup = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleConfirmPickup = async () => {
     setVerificationError('');
-    const otp = otpCode.join('');
-    if (otp.length < 4) return setVerificationError('Please enter the full 4-digit code.');
     setVerifying(true);
     try {
       const dId = delivery.deliveryId || delivery.id;
-      // The backend pickup endpoint doesn't actually verify the OTP currently, but we pass it anyway or just call pickup
-      await deliveryApi.pickup(dId);
-      loadDelivery(dId);
-      setOtpCode(['', '', '', '']);
+      const response = await deliveryApi.pickup(dId);
+      const result = response?.data ?? response;
+      setDelivery((previous: any) => ({ ...previous, ...result, status: result?.status || 'PICKED_UP' }));
     } catch (err: any) {
       setVerificationError(err.response?.data?.message || err.message || 'Verification failed.');
     } finally {
@@ -101,11 +78,13 @@ export default function ActiveDelivery() {
   };
 
   const handleStartTransit = async () => {
+    setVerificationError('');
     setVerifying(true);
     try {
       const dId = delivery.deliveryId || delivery.id;
-      await deliveryApi.startTransit(dId);
-      loadDelivery(dId);
+      const response = await deliveryApi.startTransit(dId);
+      const result = response?.data ?? response;
+      setDelivery((previous: any) => ({ ...previous, ...result, status: result?.status || 'IN_TRANSIT' }));
     } catch (err: any) {
       setVerificationError(err.response?.data?.message || err.message || 'Failed to start transit.');
     } finally {
@@ -113,20 +92,59 @@ export default function ActiveDelivery() {
     }
   };
 
+  const handleSendDeliveryOtp = async () => {
+    setVerificationError('');
+    setSendingOtp(true);
+    try {
+      const dId = delivery.deliveryId || delivery.id;
+      const response = await deliveryApi.sendOtp(dId);
+      const body = response?.data ?? response;
+      const result = body?.data ?? body;
+      if (!result?.otp) {
+        throw new Error(body?.message || 'The server did not return a delivery OTP.');
+      }
+      setGeneratedOtp(String(result.otp));
+      setReceiverMobile(result.receiverMobile || delivery.receiverMobile || delivery.parcel?.receiverMobile || '');
+      setOtpCode('');
+    } catch (err: any) {
+      setVerificationError(err.response?.data?.message || err.message || 'Could not send delivery OTP.');
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
   const handleConfirmDelivery = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerificationError('');
-    const otp = otpCode.join('');
-    if (otp.length < 4) return setVerificationError('Please enter the full 4-digit code.');
+    const otp = otpCode;
+    if (otp.length !== 6) return setVerificationError('Please enter the full 6-digit delivery OTP.');
     setVerifying(true);
     try {
       const dId = delivery.deliveryId || delivery.id;
-      await deliveryApi.verifyOtp(dId, otp);
-      setShowCompletionModal(true);
+      const response = await deliveryApi.verifyOtp(dId, otp);
+      const result = response?.data ?? response;
+      setDelivery((previous: any) => ({ ...previous, ...result, status: result?.status || 'OTP_VERIFIED' }));
+      setOtpCode('');
     } catch (err: any) {
       setVerificationError(err.response?.data?.message || err.message || 'Verification failed.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleCompleteDelivery = async () => {
+    setVerificationError('');
+    setCompleting(true);
+    try {
+      const dId = delivery.deliveryId || delivery.id;
+      const response = await deliveryApi.complete(dId);
+      const result = response?.data ?? response;
+      setDelivery((previous: any) => ({ ...previous, ...result, status: result?.status || 'COMPLETED' }));
+      setShowCompletionModal(true);
+    } catch (err: any) {
+      setVerificationError(err.response?.data?.message || err.message || 'Could not complete the delivery.');
+    } finally {
+      setCompleting(false);
     }
   };
 
@@ -168,29 +186,21 @@ export default function ActiveDelivery() {
               {status === 'ASSIGNED' && '1. Head to Pickup'}
               {status === 'PICKED_UP' && '2. Start Shipment Transit'}
               {status === 'IN_TRANSIT' && '3. Confirm Delivery'}
-              {status === 'OTP_VERIFIED' || status === 'COMPLETED' ? '✓ Delivery Completed' : ''}
+              {status === 'OTP_VERIFIED' && '4. Complete Delivery'}
+              {status === 'COMPLETED' && '✓ Delivery Completed'}
             </h3>
 
             {status === 'ASSIGNED' && (
               <div>
-                <p className="body-text" style={{ marginBottom: '16px' }}>Navigate to the pickup location. Once you arrive, verify the pickup OTP from the sender.</p>
+                <p className="body-text" style={{ marginBottom: '16px' }}>Navigate to the pickup location and confirm when you have collected the package.</p>
                 {verificationError && (
                   <div className="alert-message error-alert" style={{ marginBottom: '16px' }}>
                     <span>⚠️ {verificationError}</span>
                   </div>
                 )}
-                <form onSubmit={handleConfirmPickup}>
-                  <div className="otp-inputs-row" style={{ maxWidth: '280px', margin: '0 0 20px' }}>
-                    {otpCode.map((val, idx) => (
-                      <input key={idx} id={`active-otp-${idx}`} type="text" maxLength={1} className="otp-input-field" value={val}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleKeyDown(idx, e)} disabled={verifying} />
-                    ))}
-                  </div>
-                  <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }} disabled={verifying}>
-                    {verifying ? <Loader2 className="animate-spin" size={16} /> : 'Verify & Receive Package'}
-                  </button>
-                </form>
+                <button type="button" className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }} onClick={handleConfirmPickup} disabled={verifying}>
+                  {verifying ? <Loader2 className="animate-spin" size={16} /> : 'Confirm Pickup'}
+                </button>
               </div>
             )}
 
@@ -205,31 +215,61 @@ export default function ActiveDelivery() {
 
             {status === 'IN_TRANSIT' && (
               <div>
-                <p className="body-text" style={{ marginBottom: '16px' }}>You are in transit. On arrival, request the recipient's delivery PIN to complete the shipment.</p>
+                <p className="body-text" style={{ marginBottom: '16px' }}>On arrival, generate a delivery OTP and ask the recipient to provide the code they received.</p>
                 {verificationError && (
                   <div className="alert-message error-alert" style={{ marginBottom: '16px' }}>
                     <span>⚠️ {verificationError}</span>
                   </div>
                 )}
                 <div style={{ border: '1px solid var(--color-border)', padding: '20px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--color-input)', marginTop: '20px' }}>
-                  <form onSubmit={handleConfirmDelivery}>
-                    <label className="form-label form-label-required">Enter Recipient's 4-digit Delivery PIN</label>
-                    <div className="otp-inputs-row" style={{ maxWidth: '280px', margin: '8px 0 16px' }}>
-                      {otpCode.map((val, idx) => (
-                        <input key={idx} id={`active-otp-${idx}`} type="text" maxLength={1} className="otp-input-field" value={val}
-                          onChange={(e) => handleOtpChange(idx, e.target.value)}
-                          onKeyDown={(e) => handleKeyDown(idx, e)} disabled={verifying} />
-                      ))}
+                  <button type="button" className="btn btn-secondary" onClick={handleSendDeliveryOtp} disabled={sendingOtp}>
+                    {sendingOtp ? <Loader2 className="animate-spin" size={16} /> : generatedOtp ? 'Resend Delivery OTP' : 'Send Delivery OTP'}
+                  </button>
+                  {generatedOtp && (
+                    <div className="alert-message success-alert" role="status" style={{ marginTop: '16px' }}>
+                      <span>
+                        OTP sent to {receiverMobile || 'the receiver'}: <strong>{generatedOtp}</strong>
+                      </span>
                     </div>
-                    <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }} disabled={verifying}>
-                      {verifying ? <Loader2 className="animate-spin" size={16} /> : 'Verify & Complete Delivery'}
+                  )}
+                  <form onSubmit={handleConfirmDelivery}>
+                    <label className="form-label form-label-required" htmlFor="active-delivery-otp">Enter the 6-digit OTP provided by the receiver</label>
+                    <div style={{ maxWidth: '280px', margin: '8px 0 16px' }}>
+                      <input
+                        id="active-delivery-otp"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        className="form-control"
+                        value={otpCode}
+                        onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                        disabled={verifying || !generatedOtp}
+                      />
+                    </div>
+                    <button type="submit" className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }} disabled={verifying || !generatedOtp || otpCode.length !== 6}>
+                      {verifying ? <Loader2 className="animate-spin" size={16} /> : 'Verify Delivery OTP'}
                     </button>
                   </form>
                 </div>
               </div>
             )}
 
-            {(status === 'OTP_VERIFIED' || status === 'COMPLETED') && (
+            {status === 'OTP_VERIFIED' && (
+              <div>
+                {verificationError && (
+                  <div className="alert-message error-alert" style={{ marginBottom: '16px' }}>
+                    <span>⚠️ {verificationError}</span>
+                  </div>
+                )}
+                <p className="body-text">Receiver OTP verified. Complete the delivery to release the traveler payout.</p>
+                <button type="button" className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)', marginTop: '16px' }} onClick={handleCompleteDelivery} disabled={completing}>
+                  {completing ? <Loader2 className="animate-spin" size={16} /> : 'Complete Delivery'}
+                </button>
+              </div>
+            )}
+
+            {status === 'COMPLETED' && (
               <div className="text-center" style={{ padding: '20px 0' }}>
                 <CheckCircle2 size={48} color="var(--color-success)" style={{ margin: '0 auto 12px' }} />
                 <h4 className="card-title">Delivery Completed Successfully!</h4>
@@ -263,6 +303,22 @@ export default function ActiveDelivery() {
                 <span className="font-semibold" style={{ fontFamily: 'monospace' }}>{delivery.parcelId?.slice(0, 10)}...</span>
               </div>
             </div>
+
+            {['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT'].includes(status) && (
+              <button 
+                className="btn btn-secondary btn-block" 
+                style={{ marginTop: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                onClick={() => {
+                  const pId = delivery.parcelId || delivery.parcel?.id;
+                  const sId = delivery.senderId || delivery.parcel?.senderId || delivery.parcel?.sender?.id;
+                  if (pId) {
+                    navigate(`/messages?orderId=${encodeURIComponent(pId)}${sId ? `&userId=${encodeURIComponent(sId)}` : ''}`);
+                  }
+                }}
+              >
+                <MessageSquare size={16} /> Message Sender
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -310,9 +366,6 @@ export default function ActiveDelivery() {
 
       <style>{`
         .active-delivery-page { text-align: left; }
-        .otp-inputs-row { display: flex; justify-content: space-between; gap: 12px; }
-        .otp-input-field { width: 56px; height: 56px; background-color: var(--color-input); border: 2px solid transparent; border-radius: var(--radius-sm); font-size: 24px; font-weight: 700; text-align: center; color: var(--color-text); transition: var(--transition); }
-        .otp-input-field:focus { outline: none; background-color: var(--color-white); border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
         @media (max-width: 1024px) {
           .active-delivery-page [style*="grid-template-columns: 2fr 1fr"] { grid-template-columns: 1fr !important; }
         }

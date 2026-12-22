@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { userApi } from '../../api/userApi';
 import { ArrowLeft, User, Mail, Phone, MapPin, Camera, Loader2 } from 'lucide-react';
 
 export default function EditProfile() {
@@ -27,10 +26,10 @@ export default function EditProfile() {
 
   useEffect(() => {
     if (currentUser) {
-      setName(currentUser.name || '');
+      setName(currentUser.displayName || currentUser.username || '');
       setEmail(currentUser.email || '');
       setMobile(currentUser.mobile || '');
-      setAddress((currentUser as any).address || '');
+      setAddress(currentUser.base_location || '');
     }
   }, [currentUser]);
 
@@ -49,8 +48,7 @@ export default function EditProfile() {
 
     setLoading(true);
     try {
-      const res = await userApi.updateProfile({ name, email, mobile });
-      updateProfile({ name, email, mobile });
+      await updateProfile({ displayName: name, email, mobile, base_location: address });
       setSuccessMsg('Profile updated successfully!');
       setTimeout(() => setSuccessMsg(''), 2000);
     } catch (err: any) {

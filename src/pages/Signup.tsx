@@ -1,14 +1,25 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { User, Mail, Phone, Lock, Loader2, CheckCircle2 } from 'lucide-react';
 import Modal from '../components/Modal';
 import MessageBox from '../components/MessageBox';
+import GoogleAuthButton from '../components/GoogleAuthButton';
+import GoogleProfileModal, { PendingGoogleUser } from '../components/GoogleProfileModal';
 import { authApi } from '../api/authApi';
+import type { User as AppUser } from '../types';
+import {
+  buildGoogleUserDraft,
+  fetchGoogleUserInfo,
+  loadGoogleIdentityScript,
+  requestGoogleAccessToken
+} from '../utils/googleAuth';
 
 export default function Signup() {
   const navigate = useNavigate();
-  const { logout, signup } = useApp();
+  const [searchParams] = useSearchParams();
+  const { logout, signup, setAuthenticatedUser } = useApp();
+  const initialRole = searchParams.get('role')?.toUpperCase() === 'TRAVELER' ? 'TRAVELER' : 'SENDER';
 
   // Form fields
   const [name, setName] = useState('');
@@ -19,7 +30,7 @@ export default function Signup() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [verifiedEmail, setVerifiedEmail] = useState(false);
   const [verifiedMobile, setVerifiedMobile] = useState(false);
-  const [chosenRole, setChosenRole] = useState('SENDER');
+  const [chosenRole, setChosenRole] = useState(initialRole);
 
   const [verificationType, setVerificationType] = useState<'email' | 'mobile' | null>(null);
   const [otp, setOtp] = useState('');
@@ -31,6 +42,8 @@ export default function Signup() {
   const [success, setSuccess] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error'>('success');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [pendingGoogleUser, setPendingGoogleUser] = useState<PendingGoogleUser | null>(null);
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const mobileRegex = /^\d{10}$/;
@@ -45,6 +58,78 @@ export default function Signup() {
     verifiedEmail && 
     verifiedMobile
   );
+
+  useEffect(() => {
+    loadGoogleIdentityScript().catch(() => undefined);
+  }, []);
+
+  const handleGoogleSignup = async () => {
+    setGoogleLoading(true);
+    setError('');
+    setMessage('');
+    try {
+      const accessToken = await requestGoogleAccessToken();
+      const response = await authApi.googleLogin({ accessToken });
+      const token = response.token || response.accessToken;
+      if (!token) {
+        throw new Error(response.message || 'Google sign-in did not return an authentication token.');
+      }
+
+      localStorage.setItem('roadie_token', token);
+      const [details, googleInfo] = await Promise.all([
+        authApi.getCurrentUser().catch(() => null),
+        response.displayName || response.name ? Promise.resolve(null) : fetchGoogleUserInfo(accessToken)
+      ]);
+
+      const defaultRoleId: 1 | 2 = chosenRole === 'TRAVELER' ? 2 : 1;
+      const draft = buildGoogleUserDraft(response, details, googleInfo, defaultRoleId);
+      const isNewGoogleUser =
+        Boolean(response.requiresRoleSelection) ||
+        Boolean(response.isNewUser) ||
+        Boolean(response.newUser) ||
+        !draft.existingRoleId;
+
+      if (!isNewGoogleUser) {
+        localStorage.removeItem('roadie_token');
+        navigate('/login', {
+          replace: true,
+          state: { message: 'Account already exists. Please log in with Google.' }
+        });
+        return;
+      }
+
+      setPendingGoogleUser(draft);
+    } catch (err: any) {
+      const errorMessage = err.response?.data?.message || err.message || 'Google sign-up failed.';
+      if (err?.response?.status === 409 || /already|exist/i.test(errorMessage)) {
+        localStorage.removeItem('roadie_token');
+        navigate('/login', {
+          replace: true,
+          state: { message: errorMessage || 'Account already exists. Please log in with Google.' }
+        });
+        return;
+      }
+      setError(errorMessage);
+      setMessage(errorMessage);
+      setMessageType('error');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleProfileComplete = (user: AppUser, redirectPath: string) => {
+    setAuthenticatedUser(user);
+    setPendingGoogleUser(null);
+    setSuccess(true);
+    setMessage('Account setup complete! Redirecting...');
+    setMessageType('success');
+    window.setTimeout(() => navigate(redirectPath, { replace: true }), 500);
+  };
+
+  const handleGoogleModalClose = () => {
+    setPendingGoogleUser(null);
+    localStorage.removeItem('roadie_token');
+  };
 
   const openVerification = async (type: 'email' | 'mobile') => {
     const value = type === 'email' ? email.trim() : mobile;
@@ -116,7 +201,8 @@ export default function Signup() {
     if (!verifiedEmail || !verifiedMobile) return setError('Please verify your email and mobile number.');
 
     setLoading(true);
-    const signupRes = await signup(name.trim(), email.trim(), mobile.trim(), password);
+    const roleId = chosenRole === 'TRAVELER' ? 2 : 1;
+    const signupRes = await signup(name.trim(), email.trim(), mobile.trim(), password, roleId);
     if (signupRes.success) {
       setSuccess(true);
       setTimeout(async () => {
@@ -321,6 +407,13 @@ export default function Signup() {
               </button>
             </form>
 
+            <div className="login-divider"><span>Or sign up with</span></div>
+            <GoogleAuthButton
+              onClick={handleGoogleSignup}
+              loading={googleLoading}
+              disabled={loading || success}
+            />
+
             <div className="signup-footer">
               Already have an account? <span className="auth-redirect" onClick={() => navigate('/login')}>Login</span>
             </div>
@@ -352,6 +445,13 @@ export default function Signup() {
           <button type="button" className="resend-button" onClick={() => openVerification(verificationType!)} disabled={otpLoading}>Resend code</button>
         </form>
       </Modal>
+
+      <GoogleProfileModal
+        isOpen={Boolean(pendingGoogleUser)}
+        pendingUser={pendingGoogleUser}
+        onClose={handleGoogleModalClose}
+        onSuccess={handleGoogleProfileComplete}
+      />
 
       <style>{`
         .signup-page {
@@ -486,6 +586,41 @@ export default function Signup() {
           font-size: 14px;
           color: var(--color-text-secondary);
           text-align: center;
+        }
+
+        .login-divider {
+          display: flex;
+          align-items: center;
+          text-align: center;
+          margin: 20px 0;
+          color: var(--color-text-secondary);
+          font-size: 13px;
+        }
+
+        .login-divider::before, .login-divider::after {
+          content: '';
+          flex: 1;
+          border-bottom: 1px solid var(--color-border);
+        }
+
+        .login-divider span {
+          padding: 0 10px;
+        }
+
+        .google-signin-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+        }
+
+        .animate-spin {
+          animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
 
         @media (max-width: 768px) {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Bell, User, LogOut, ShieldAlert } from 'lucide-react';
+import { resolveResourceUrl } from '../config/env';
 
 interface HeaderProps {
   toggleMobileSidebar?: () => void;
@@ -20,7 +21,7 @@ export default function Header({ toggleMobileSidebar }: HeaderProps) {
   if (!currentUser) return null;
 
   const displayName = currentUser.displayName || currentUser.username;
-  const avatarUrl = currentUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150';
+  const avatarUrl = resolveResourceUrl(currentUser.photoURL) || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150';
 
   return (
     <>

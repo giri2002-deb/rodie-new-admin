@@ -26,7 +26,12 @@ export default function Tracking() {
     }
 
     const fetchData = async () => {
-      if (!id) return;
+      if (!id || id === 'undefined' || id === 'null' || id === '') {
+        setParcel(null);
+        setErrorMessage('Parcel not found. Please open tracking from the order details page.');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       setErrorMessage('');
       try {

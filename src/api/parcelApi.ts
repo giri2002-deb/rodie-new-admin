@@ -1,9 +1,25 @@
 import { axiosClient } from './axiosClient';
+import { CreateParcelRequest } from '../types';
+
+export interface ParcelSearchParams {
+  from?: string;
+  to?: string;
+  fromLat?: number;
+  fromLng?: number;
+  toLat?: number;
+  toLng?: number;
+  location?: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+}
 
 export const parcelApi = {
-  create: async (payload: any) => {
+  create: async (payload: CreateParcelRequest) => {
     const requestPayload = {
       ...payload,
+      title: payload.title,
+      size: payload.size || payload.packageType,
       pickupLocation: payload.pickupLocation || payload.pickupAddress,
       deliveryLocation: payload.deliveryLocation || payload.deliveryAddress,
       parcelType: payload.parcelType || payload.packageType
@@ -34,11 +50,45 @@ export const parcelApi = {
     return data;
   },
 
+  // GET /api/parcels/matching - parcels matching traveler's routes
+  getMatchingParcels: async () => {
+    const { data } = await axiosClient.get('/parcels/matching');
+    return data;
+  },
+
   // GET /api/parcels/search?from=Salem&to=Chennai
-  search: async (fromRegion: string, toRegion: string) => {
+  search: async (
+    fromRegion: string,
+    toRegion: string,
+    radiusKm = 50,
+    coordinates?: { fromLat?: number; fromLng?: number; toLat?: number; toLng?: number }
+  ) => {
     const { data } = await axiosClient.get('/parcels/search', {
-      params: { from: fromRegion, to: toRegion }
+      params: {
+        from: fromRegion,
+        to: toRegion,
+        radiusKm,
+        ...coordinates
+      }
     });
+    return data;
+  },
+
+  searchRoute: async (params: ParcelSearchParams) => {
+    const { data } = await axiosClient.post('/parcels/search/route', {
+      fromLocation: params.from,
+      toLocation: params.to,
+      fromLatitude: params.fromLat,
+      fromLongitude: params.fromLng,
+      toLatitude: params.toLat,
+      toLongitude: params.toLng,
+      corridorRadiusKm: params.radiusKm
+    });
+    return data;
+  },
+
+  searchNearby: async (params: ParcelSearchParams) => {
+    const { data } = await axiosClient.get('/parcels/search/geo', { params });
     return data;
   },
 
@@ -74,7 +124,17 @@ export const parcelApi = {
 
   // Stub — backend has no payment endpoint yet; skip gracefully
   pay: async (_parcelId: string, _payload: { amount: number; paymentMethod: string }) => {
-    // Payment is handled in-app; just return success
-    return { success: true };
+    const { data } = await axiosClient.post(`/payments/parcel/${_parcelId}`, _payload);
+    return data;
+  },
+
+  submitReview: async (parcelId: string, payload: { rating: number; comment: string }) => {
+    const { data } = await axiosClient.post(`/parcels/${parcelId}/rating`, payload);
+    return data;
+  },
+
+  getRating: async (parcelId: string) => {
+    const { data } = await axiosClient.get(`/parcels/${parcelId}/rating`);
+    return data;
   },
 };

@@ -10,17 +10,22 @@ export default function AdminApplications() {
   const [applications, setApplications] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
     if (!currentUser) navigate('/login');
     else if (currentRole !== 'ADMIN') navigate('/dashboard');
-    else loadApplications();
-  }, [currentUser, currentRole, navigate]);
+    else loadApplications(page);
+  }, [currentUser, currentRole, navigate, page]);
 
-  const loadApplications = async () => {
+  const loadApplications = async (pageIndex = 0) => {
+    setLoading(true);
     try {
-      const data = await adminApi.getApplications();
-      setApplications(data || []);
+      const result = await adminApi.getApplications(pageIndex, 20);
+      setApplications(result.data || []);
+      setTotalPages(result.totalPages);
+      setPage(result.page);
     } catch (err) {
       console.error('Failed to load applications', err);
     } finally {
@@ -123,6 +128,16 @@ export default function AdminApplications() {
           </table>
         )}
       </div>
+
+      {!loading && totalPages > 1 && (
+        <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '24px' }}>
+          <button className="btn btn-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span style={{ padding: '8px 16px', backgroundColor: 'var(--color-bg-secondary)', borderRadius: '4px' }}>
+            Page {page + 1} of {totalPages}
+          </span>
+          <button className="btn btn-secondary" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
 
       <style>{`
         .admin-applications-page { text-align: left; }

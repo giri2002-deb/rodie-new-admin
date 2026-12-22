@@ -8,7 +8,7 @@ export default function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  if (!currentUser || currentRole === 'ADMIN') return null;
+  if (!currentUser || currentRole === 'ADMIN' || currentRole === 'SUPER_ADMIN') return null;
 
   const isActive = (path: string) => {
     if (path === '/orders' && location.pathname.startsWith('/orders')) return true;

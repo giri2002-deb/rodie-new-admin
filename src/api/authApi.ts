@@ -1,12 +1,22 @@
 import { axiosClient } from './axiosClient';
 
 export const authApi = {
+  googleLogin: async (payload: { idToken?: string; accessToken?: string; roleId?: number }) => {
+    const { data } = await axiosClient.post('/auth/google', payload);
+    return data;
+  },
+
+  selectRole: async (roleId: 1 | 2) => {
+    const { data } = await axiosClient.post('/auth/select-role', { roleId });
+    return data;
+  },
+
   login: async (emailOrMobile: string, password: string) => {
     const { data } = await axiosClient.post('/auth/login', { emailOrMobile, password });
     return data;
   },
 
-  signup: async (payload: { name: string; email: string; phone: string; password: string }) => {
+  signup: async (payload: { name: string; email: string; phone: string; password: string; roleId: number }) => {
     const { data } = await axiosClient.post('/auth/signup', payload);
     return data;
   },

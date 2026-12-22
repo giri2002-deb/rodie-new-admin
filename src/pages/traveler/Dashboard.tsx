@@ -2,11 +2,15 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { Plus, Search, Compass, ArrowRight } from 'lucide-react';
-import { Route } from '../../types';
+import { Route, TravelerVerification } from '../../types';
+import { verificationApi } from '../../api/verificationApi';
 
 export default function TravelerDashboard() {
   const navigate = useNavigate();
   const { currentUser, routes, currentRole, orders } = useApp();
+  const [verification, setVerification] = React.useState<TravelerVerification | null>(null);
+  const [verificationError, setVerificationError] = React.useState('');
+  const [verificationLoading, setVerificationLoading] = React.useState(true);
 
   React.useEffect(() => {
     if (!currentUser) navigate('/login');
@@ -14,9 +18,24 @@ export default function TravelerDashboard() {
     else if (currentRole === 'ADMIN') navigate('/admin');
   }, [currentUser, currentRole, navigate]);
 
+  React.useEffect(() => {
+    let active = true;
+    if (currentRole === 'TRAVELER') {
+      verificationApi.getMine()
+        .then(result => { if (active) setVerification(result); })
+        .catch((error: any) => {
+          if (active) setVerificationError(error.response?.data?.message || error.message || 'Could not load traveler verification status.');
+        })
+        .finally(() => { if (active) setVerificationLoading(false); });
+    }
+    return () => { active = false; };
+  }, [currentRole]);
+
   if (!currentUser) return null;
 
   const travelerRoutes: Route[] = (routes || []).filter((r: Route) => String(r.travelerId) === String(currentUser.id));
+  const canAccessParcels = verification?.canAccessParcels === true;
+  const showVerificationGate = !verificationLoading && !canAccessParcels;
 
   // Count available parcels
   const availablePackagesCount = (orders || []).filter((p: any) => p.status === 'AVAILABLE').length;
@@ -33,8 +52,12 @@ export default function TravelerDashboard() {
             <button className="btn btn-primary" style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }} onClick={() => navigate('/traveler/post-route')}>
               <Plus size={18} /> Post My Route
             </button>
-            <button className="btn btn-secondary" onClick={() => navigate('/traveler/packages')}>
-              <Search size={18} /> Find Packages
+            <button
+              className="btn btn-secondary"
+              disabled={verificationLoading}
+              onClick={() => navigate(canAccessParcels ? '/traveler/packages' : '/profile/verification')}
+            >
+              <Search size={18} /> {verificationLoading ? 'Checking verification...' : canAccessParcels ? 'Find Packages' : 'Verify to Find Packages'}
             </button>
           </div>
         </div>
@@ -42,7 +65,7 @@ export default function TravelerDashboard() {
 
       {/* Stats */}
       <div className="stats-row grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
-        <div className="card text-center stat-card" onClick={() => navigate('/traveler/packages')}>
+        <div className="card text-center stat-card" onClick={() => navigate(canAccessParcels ? '/traveler/packages' : '/profile/verification')}>
           <div className="stat-num active-color">{String(availablePackagesCount).padStart(2, '0')}</div>
           <div className="stat-label">Available Packages</div>
         </div>
@@ -59,6 +82,23 @@ export default function TravelerDashboard() {
           <div className="stat-label">Total Earnings</div>
         </div>
       </div>
+
+      {showVerificationGate && (
+        <div className="card" role="status" style={{ marginTop: '20px', padding: '20px', borderLeft: '4px solid var(--color-warning)' }}>
+          <h3 style={{ margin: '0 0 6px' }}>
+            {verification?.status === 'PENDING' ? 'Pending Admin Approval' : verification?.status === 'REJECTED' ? 'Verification needs attention' : 'Traveler verification required'}
+          </h3>
+          <p className="text-muted" style={{ margin: '0 0 12px' }}>
+            {verificationError ||
+              (verification?.status === 'PENDING'
+                ? 'Your verification is under review. Parcel search and available packages will unlock after approval.'
+                : verification?.status === 'REJECTED'
+                  ? verification.rejectionReason || 'Please review your details and resubmit your traveler verification.'
+                  : 'Submit your traveler details for admin approval to access parcel search and available packages.')}
+          </p>
+          <button className="btn btn-primary" onClick={() => navigate('/profile/verification')}>View verification status</button>
+        </div>
+      )}
 
       {/* Routes Section */}
       <div className="routes-section" style={{ marginTop: '32px' }}>

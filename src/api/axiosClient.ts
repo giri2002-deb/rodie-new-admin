@@ -1,7 +1,8 @@
 import axios from 'axios';
+import { ENV } from '../config/env';
 
 export const axiosClient = axios.create({
-  baseURL: '/api',
+  baseURL: ENV.apiEndpointBaseUrl,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -19,7 +20,9 @@ axiosClient.interceptors.request.use((config) => {
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const url = error.config?.url || '';
+    const isAuthRequest = url === '/auth/login' || url === '/auth/google' || url === '/auth/signup';
+    if (error.response?.status === 401 && !isAuthRequest) {
       localStorage.removeItem('roadie_token');
       localStorage.removeItem('roadie_current_user');
       window.location.href = '/login';

@@ -16,7 +16,7 @@ interface AppContextType {
   setDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
   login: (emailOrMobile: string, password: string) => Promise<{ success: boolean; user?: User; message?: string }>;
   setAuthenticatedUser: (user: User | null) => void;
-  signup: (name: string, email: string, mobile: string, password: string) => Promise<{ success: boolean; user?: User; message?: string }>;
+  signup: (name: string, email: string, mobile: string, password: string, roleId: number) => Promise<{ success: boolean; user?: User; message?: string }>;
   logout: () => void;
   switchRole: (newRole: string) => void;
   updateProfile: (profileData: Partial<User>) => Promise<void>;
@@ -30,6 +30,28 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+const getRoleNameFromId = (roleId: unknown): string | undefined => {
+  const roleNames: Record<number, string> = {
+    1: 'SENDER',
+    2: 'TRAVELER',
+    3: 'ADMIN',
+    4: 'SUPER_ADMIN'
+  };
+  const id = typeof roleId === 'number' || typeof roleId === 'string' ? Number(roleId) : NaN;
+  return Number.isInteger(id) ? roleNames[id] : undefined;
+};
+
+const getDefaultRoleForUser = (user: User | null): string => {
+  if (!user) return 'SENDER';
+  const roleFromId = getRoleNameFromId(user.roleId);
+  if (roleFromId) return roleFromId;
+  if (user.roles.includes('SUPER_ADMIN')) return 'SUPER_ADMIN';
+  if (user.roles.includes('ADMIN')) return 'ADMIN';
+  if (user.roles.includes('TRAVELER')) return 'TRAVELER';
+  if (user.roles.includes('SENDER')) return 'SENDER';
+  return 'SENDER';
+};
 
 export const hasRole = (user: User | null, roleName: string): boolean => {
   if (!user) return false;
@@ -47,7 +69,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentRole, setCurrentRole] = useState<string>(() => {
     const saved = localStorage.getItem('roadie_current_role');
-    return saved ? saved : 'SENDER';
+    const storedUser = localStorage.getItem('roadie_current_user');
+
+    if (storedUser) {
+      try {
+        const parsedUser = JSON.parse(storedUser) as User | null;
+        const preferredRole = getDefaultRoleForUser(parsedUser);
+        if (saved && ['SUPER_ADMIN', 'ADMIN', 'TRAVELER', 'SENDER'].includes(saved)) {
+          return saved;
+        }
+        return preferredRole;
+      } catch {
+        return saved || 'SENDER';
+      }
+    }
+
+    return saved || 'SENDER';
   });
 
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -101,13 +138,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     localStorage.setItem('roadie_current_role', currentRole);
     const html = document.documentElement;
-    html.classList.remove('role-sender', 'role-traveler', 'role-admin');
+    html.classList.remove('role-sender', 'role-traveler', 'role-admin', 'role-super-admin');
     if (currentRole === 'SENDER') {
       html.classList.add('role-sender');
     } else if (currentRole === 'TRAVELER') {
       html.classList.add('role-traveler');
     } else if (currentRole === 'ADMIN') {
       html.classList.add('role-admin');
+    } else if (currentRole === 'SUPER_ADMIN') {
+      html.classList.add('role-super-admin');
     }
   }, [currentRole]);
 
@@ -128,19 +167,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.setItem('roadie_token', token);
 
       const details = await authApi.getCurrentUser();
+      const roleId = details.roleId ?? details.role_id ?? res.roleId ?? res.role_id;
+      const roleFromId = getRoleNameFromId(roleId);
+      const backendRoles: string[] = Array.isArray(details.roles) ? details.roles : [];
       const user: User = {
         id: details.id,
         username: details.username,
         email: details.email,
         displayName: details.displayName || details.username,
         mobile: details.mobile,
+        base_location: details.base_location,
         photoURL: details.photoURL,
-        roles: details.roles || ['SENDER']
+        roles: roleFromId
+          ? [roleFromId, ...backendRoles.filter((role) => role !== roleFromId)]
+          : backendRoles.length ? backendRoles : ['SENDER'],
+        roleId
       };
 
       setCurrentUser(user);
-      // Always start as SENDER — user can switch via the header toggle
-      const defaultRole = user.roles.includes('ADMIN') ? 'ADMIN' : 'SENDER';
+      const defaultRole = getDefaultRoleForUser(user);
       setCurrentRole(defaultRole);
       return { success: true, user };
     } catch (err: any) {
@@ -148,9 +193,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const signup = async (name: string, email: string, mobile: string, password: string) => {
+  const signup = async (name: string, email: string, mobile: string, password: string, roleId: number) => {
     try {
-      const res = await authApi.signup({ name, email, phone: mobile, password });
+      const res = await authApi.signup({ name, email, phone: mobile, password, roleId });
       const token = res.token || res.accessToken;
       localStorage.setItem('roadie_token', token);
 
@@ -160,7 +205,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         email: res.email,
         displayName: res.displayName || name,
         mobile: res.mobile,
-        roles: res.roles || ['SENDER']
+        base_location: res.base_location,
+        roles: res.roles || [getRoleNameFromId(res.roleId ?? res.role_id ?? roleId) || 'SENDER'],
+        roleId: res.roleId ?? res.role_id ?? roleId
       };
 
       setCurrentUser(user);
@@ -207,8 +254,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setAuthenticatedUser = (user: User | null) => {
     setCurrentUser(user);
     if (user) {
-      const defaultRole = user.roles.includes('ADMIN') ? 'ADMIN' : user.roles.includes('TRAVELER') ? 'TRAVELER' : 'SENDER';
-      setCurrentRole(defaultRole);
+      setCurrentRole(getDefaultRoleForUser(user));
     }
   };
 
@@ -220,7 +266,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         displayName: profileData.displayName,
         photoURL: profileData.photoURL,
         mobile: profileData.mobile,
-        email: profileData.email
+        email: profileData.email,
+        base_location: profileData.base_location
       });
       setCurrentUser({
         ...currentUser,
@@ -243,6 +290,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deliveryLocation: orderData.deliveryLocation || orderData.deliveryAddress,
         receiverName: orderData.receiverName,
         receiverMobile: orderData.receiverMobile,
+        title: orderData.title,
+        size: orderData.size,
         packageType: orderData.packageType,
         parcelType: orderData.parcelType || orderData.packageType,
         weight: Number(orderData.weight),

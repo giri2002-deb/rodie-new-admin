@@ -12,17 +12,22 @@ export default function AdminUsers() {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
     if (!currentUser) navigate('/login');
     else if (currentRole !== 'ADMIN') navigate('/dashboard');
-    else loadUsers();
-  }, [currentUser, currentRole, navigate]);
+    else loadUsers(page);
+  }, [currentUser, currentRole, navigate, page]);
 
-  const loadUsers = async () => {
+  const loadUsers = async (pageIndex = 0) => {
+    setLoading(true);
     try {
-      const data = await adminApi.getUsers();
-      setUsers(data || []);
+      const result = await adminApi.getUsers(pageIndex, 20);
+      setUsers(result.data || []);
+      setTotalPages(result.totalPages);
+      setPage(result.page);
     } catch (err) {
       console.error('Failed to load users', err);
     } finally {
@@ -35,14 +40,34 @@ export default function AdminUsers() {
   const handleToggleVerify = async (userId: string) => {
     try {
       await adminApi.toggleUserVerification(userId);
-      loadUsers();
+      loadUsers(page);
     } catch (err) { console.error(err); }
   };
 
-  const handleBlockUser = async (userId: string) => {
+  const [editingRoleUser, setEditingRoleUser] = useState<any>(null);
+  const [newRole, setNewRole] = useState<string>('');
+
+  const handleEditRole = (user: any) => {
+    setEditingRoleUser(user);
+    setNewRole(user.role === 'TRAVELER' ? 'TRAVELER' : 'SENDER');
+  };
+
+  const confirmRoleUpdate = async () => {
+    if (!editingRoleUser) return;
+    try {
+      await adminApi.updateUserRole(editingRoleUser.id, newRole);
+      loadUsers(page);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setEditingRoleUser(null);
+    }
+  };
+
+  const handleBlockUser = async (userId: string, isActive: boolean) => {
     if (window.confirm('Change this user\'s block status?')) {
       try {
-        await adminApi.blockUser(userId);
+        await adminApi.blockUser(userId, isActive);
         loadUsers();
       } catch (err) { console.error(err); }
     }
@@ -121,7 +146,12 @@ export default function AdminUsers() {
                     <td>{user.email}</td>
                     <td>{user.mobile}</td>
                     <td>
-                      <span className={`badge ${user.role === 'ADMIN' ? 'badge-cancelled' : user.role === 'TRAVELER' ? 'badge-completed' : 'badge-active'}`}>
+                      <span 
+                        className={`badge ${user.role === 'ADMIN' ? 'badge-cancelled' : user.role === 'TRAVELER' ? 'badge-completed' : 'badge-active'}`}
+                        style={{ cursor: user.role !== 'ADMIN' ? 'pointer' : 'default' }}
+                        onClick={() => user.role !== 'ADMIN' && handleEditRole(user)}
+                        title="Click to edit role"
+                      >
                         {user.role}
                       </span>
                     </td>
@@ -140,7 +170,7 @@ export default function AdminUsers() {
                         <button className="btn btn-secondary btn-sm" style={{ padding: '6px 8px', minWidth: 'auto' }} title="Toggle verification" onClick={() => handleToggleVerify(user.id)}>
                           <UserCheck size={14} />
                         </button>
-                        <button className="btn btn-secondary btn-sm" style={{ padding: '6px 8px', minWidth: 'auto', color: user.status === 'blocked' ? 'var(--color-success)' : 'var(--color-warning)' }} onClick={() => handleBlockUser(user.id)}>
+                        <button className="btn btn-secondary btn-sm" style={{ padding: '6px 8px', minWidth: 'auto', color: user.status === 'blocked' ? 'var(--color-success)' : 'var(--color-warning)' }} onClick={() => handleBlockUser(user.id, user.status === 'blocked')}>
                           <ShieldX size={14} />
                         </button>
                         {user.id !== currentUser.id && (
@@ -157,6 +187,35 @@ export default function AdminUsers() {
           </table>
         )}
       </div>
+
+      {!loading && totalPages > 1 && (
+        <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '24px' }}>
+          <button className="btn btn-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span style={{ padding: '8px 16px', backgroundColor: 'var(--color-bg-secondary)', borderRadius: '4px' }}>
+            Page {page + 1} of {totalPages}
+          </span>
+          <button className="btn btn-secondary" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
+
+      {editingRoleUser && (
+        <div className="modal-backdrop" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div className="modal-content card" style={{ padding: '24px', width: '400px', maxWidth: '90%' }}>
+            <h3 style={{ marginTop: 0 }}>Change User Role</h3>
+            <p>Update role for <strong>{editingRoleUser.name}</strong>:</p>
+            <div className="form-group" style={{ marginTop: '16px' }}>
+              <select className="form-control" value={newRole} onChange={e => setNewRole(e.target.value)}>
+                <option value="SENDER">SENDER</option>
+                <option value="TRAVELER">TRAVELER</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '24px' }}>
+              <button className="btn btn-secondary" onClick={() => setEditingRoleUser(null)}>Cancel</button>
+              <button className="btn btn-primary" onClick={confirmRoleUpdate}>Save</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .admin-users-page { text-align: left; }

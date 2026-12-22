@@ -32,10 +32,16 @@ import AdminDashboard from './pages/admin/AdminDashboard.tsx';
 import AdminUsers from './pages/admin/AdminUsers.tsx';
 import AdminOrders from './pages/admin/AdminOrders.tsx';
 import AdminTravelers from './pages/admin/AdminTravelers.tsx';
+import AdminVerifications from './pages/admin/AdminVerifications.tsx';
 import AdminApplications from './pages/admin/AdminApplications.tsx';
 import AdminDeliveries from './pages/admin/AdminDeliveries.tsx';
 import AdminPayments from './pages/admin/AdminPayments.tsx';
 import AdminApiList from './pages/admin/AdminApiList.tsx';
+
+// Super Admin Page Imports
+import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard.tsx';
+import SuperAdminUsers from './pages/superadmin/SuperAdminUsers.tsx';
+import SuperAdminAdmins from './pages/superadmin/SuperAdminAdmins.tsx';
 
 // Layout & Core Components
 import Header from './components/Header.tsx';
@@ -57,7 +63,7 @@ interface RoleGuardProps {
 function RoleGuard({ children, allowedRoles }: RoleGuardProps) {
   const { currentRole } = useApp();
   if (!allowedRoles.includes(currentRole)) {
-    return <Navigate to={currentRole === 'ADMIN' ? '/admin' : currentRole === 'TRAVELER' ? '/traveler' : '/dashboard'} replace />;
+    return <Navigate to={currentRole === 'SUPER_ADMIN' ? '/super-admin' : currentRole === 'ADMIN' ? '/admin' : currentRole === 'TRAVELER' ? '/traveler' : '/dashboard'} replace />;
   }
   return <>{children}</>;
 }
@@ -138,12 +144,16 @@ function AppContent() {
             } />
             <Route path="/traveler/packages" element={
               <AuthGuard>
-                <AvailablePackages />
+                <RoleGuard allowedRoles={['TRAVELER']}>
+                  <AvailablePackages />
+                </RoleGuard>
               </AuthGuard>
             } />
             <Route path="/traveler/package/:id" element={
               <AuthGuard>
-                <AvailablePackages />
+                <RoleGuard allowedRoles={['TRAVELER']}>
+                  <AvailablePackages />
+                </RoleGuard>
               </AuthGuard>
             } />
             <Route path="/traveler/deliveries" element={
@@ -199,6 +209,13 @@ function AppContent() {
                 </RoleGuard>
               </AuthGuard>
             } />
+            <Route path="/admin/verifications" element={
+              <AuthGuard>
+                <RoleGuard allowedRoles={['ADMIN']}>
+                  <AdminVerifications />
+                </RoleGuard>
+              </AuthGuard>
+            } />
             <Route path="/admin/applications" element={
               <AuthGuard>
                 <RoleGuard allowedRoles={['ADMIN']}>
@@ -224,6 +241,30 @@ function AppContent() {
               <AuthGuard>
                 <RoleGuard allowedRoles={['ADMIN']}>
                   <AdminApiList />
+                </RoleGuard>
+              </AuthGuard>
+            } />
+
+            {/* Super Admin Routes */}
+            <Route path="/super-admin" element={
+              <AuthGuard>
+                <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+                  <SuperAdminDashboard />
+                </RoleGuard>
+              </AuthGuard>
+            } />
+            <Route path="/super-admin/dashboard" element={<Navigate to="/super-admin" replace />} />
+            <Route path="/super-admin/users" element={
+              <AuthGuard>
+                <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+                  <SuperAdminUsers />
+                </RoleGuard>
+              </AuthGuard>
+            } />
+            <Route path="/super-admin/admins" element={
+              <AuthGuard>
+                <RoleGuard allowedRoles={['SUPER_ADMIN']}>
+                  <SuperAdminAdmins />
                 </RoleGuard>
               </AuthGuard>
             } />

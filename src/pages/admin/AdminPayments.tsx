@@ -10,17 +10,22 @@ export default function AdminPayments() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
     if (!currentUser) navigate('/login');
     else if (currentRole !== 'ADMIN') navigate('/dashboard');
-    else loadPayments();
-  }, [currentUser, currentRole, navigate]);
+    else loadPayments(page);
+  }, [currentUser, currentRole, navigate, page]);
 
-  const loadPayments = async () => {
+  const loadPayments = async (pageIndex = 0) => {
+    setLoading(true);
     try {
-      const data = await adminApi.getPayments();
-      setTransactions(data || []);
+      const result = await adminApi.getPayments(pageIndex, 20);
+      setTransactions(result.data || []);
+      setTotalPages(result.totalPages);
+      setPage(result.page);
     } catch (err) {
       console.error('Failed to load payments', err);
     } finally {
@@ -98,6 +103,16 @@ export default function AdminPayments() {
           </table>
         )}
       </div>
+
+      {!loading && totalPages > 1 && (
+        <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '24px' }}>
+          <button className="btn btn-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+          <span style={{ padding: '8px 16px', backgroundColor: 'var(--color-bg-secondary)', borderRadius: '4px' }}>
+            Page {page + 1} of {totalPages}
+          </span>
+          <button className="btn btn-secondary" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
 
       <style>{`
         .admin-payments-page { text-align: left; }

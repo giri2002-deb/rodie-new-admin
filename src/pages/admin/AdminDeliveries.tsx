@@ -12,18 +12,23 @@ export default function AdminDeliveries() {
   const [selectedId, setSelectedId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
     if (!currentUser) navigate('/login');
     else if (currentRole !== 'ADMIN') navigate('/dashboard');
-    else loadDeliveries();
-  }, [currentUser, currentRole, navigate]);
+    else loadDeliveries(page);
+  }, [currentUser, currentRole, navigate, page]);
 
-  const loadDeliveries = async () => {
+  const loadDeliveries = async (pageIndex = 0) => {
+    setLoading(true);
     try {
-      const data = await adminApi.getDeliveries();
-      setDeliveries(data || []);
-      if (data && data.length > 0 && !selectedId) setSelectedId(data[0].id);
+      const result = await adminApi.getDeliveries(pageIndex, 20);
+      setDeliveries(result.data || []);
+      setTotalPages(result.totalPages);
+      setPage(result.page);
+      if (result.data && result.data.length > 0 && !selectedId) setSelectedId(getDeliveryId(result.data[0]));
     } catch (err) {
       console.error('Failed to load deliveries', err);
     } finally {
@@ -33,13 +38,24 @@ export default function AdminDeliveries() {
 
   if (!currentUser) return null;
 
+  const getDeliveryId = (delivery: any) => String(delivery.deliveryId ?? delivery.id ?? '');
+  const getParcel = (delivery: any) => delivery.parcel || {};
+  const getPickupLocation = (delivery: any) => {
+    const parcel = getParcel(delivery);
+    return delivery.pickupLocation || parcel.pickupLocation || parcel.pickupAddress || '';
+  };
+  const getDeliveryLocation = (delivery: any) => {
+    const parcel = getParcel(delivery);
+    return delivery.deliveryLocation || parcel.deliveryLocation || parcel.deliveryAddress || '';
+  };
+
   const filteredDeliveries = deliveries.filter(d => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
-    return d.id?.toLowerCase().includes(q) || d.pickupLocation?.toLowerCase().includes(q) || d.deliveryLocation?.toLowerCase().includes(q);
+    return getDeliveryId(d).toLowerCase().includes(q) || getPickupLocation(d).toLowerCase().includes(q) || getDeliveryLocation(d).toLowerCase().includes(q);
   });
 
-  const selectedDelivery = deliveries.find(d => d.id === selectedId);
+  const selectedDelivery = deliveries.find(d => getDeliveryId(d) === selectedId);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -77,24 +93,39 @@ export default function AdminDeliveries() {
             ) : filteredDeliveries.length === 0 ? (
               <div className="text-center" style={{ padding: '32px' }}><p className="text-muted">No active shipments.</p></div>
             ) : (
-              filteredDeliveries.map(delivery => (
+              filteredDeliveries.map((delivery, index) => {
+                const deliveryId = getDeliveryId(delivery);
+                const parcel = getParcel(delivery);
+                const pickupLocation = getPickupLocation(delivery);
+                const deliveryLocation = getDeliveryLocation(delivery);
+                return (
                 <div
-                  key={delivery.id}
-                  className={`delivery-sidebar-row ${selectedId === delivery.id ? 'active' : ''}`}
-                  onClick={() => setSelectedId(delivery.id)}
+                  key={deliveryId || `delivery-${index}`}
+                  className={`delivery-sidebar-row ${selectedId === deliveryId ? 'active' : ''}`}
+                  onClick={() => setSelectedId(deliveryId)}
                   style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '14px 16px', borderBottom: '1px solid var(--color-border)', cursor: 'pointer', transition: 'var(--transition)' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="font-semibold" style={{ fontSize: '13.5px', fontFamily: 'monospace' }}>{delivery.id?.slice(0, 10)}...</span>
+                    <span className="font-semibold" style={{ fontSize: '13.5px', fontFamily: 'monospace' }}>{deliveryId.slice(0, 10)}...</span>
                     {getStatusBadge(delivery.status)}
                   </div>
                   <div style={{ fontSize: '12.5px', fontWeight: '500' }}>
-                    {delivery.pickupLocation?.split(',')[0]} → {delivery.deliveryLocation?.split(',')[0]}
+                    {pickupLocation.split(',')[0] || 'Pickup'} → {deliveryLocation.split(',')[0] || 'Delivery'}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
+          {!loading && totalPages > 1 && (
+            <div className="pagination-controls" style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '16px' }}>
+              <button className="btn btn-secondary btn-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Prev</button>
+              <span style={{ fontSize: '12px', padding: '4px 8px', backgroundColor: 'var(--color-bg-secondary)', borderRadius: '4px' }}>
+                {page + 1}/{totalPages}
+              </span>
+              <button className="btn btn-secondary btn-sm" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+            </div>
+          )}
         </div>
 
         {/* Right: Map */}
@@ -102,18 +133,18 @@ export default function AdminDeliveries() {
           {selectedDelivery ? (
             <div className="card">
               <h3 className="card-title font-bold" style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Compass size={18} color="var(--color-primary)" /> Live Monitor: {selectedDelivery.id?.slice(0, 12)}
+                <Compass size={18} color="var(--color-primary)" /> Live Monitor: {getDeliveryId(selectedDelivery).slice(0, 12)}
               </h3>
               <MapPlaceholder
-                pickupCity={selectedDelivery.pickupLocation?.split(',')[0] || 'Pickup'}
-                deliveryCity={selectedDelivery.deliveryLocation?.split(',')[0] || 'Delivery'}
+                pickupCity={getPickupLocation(selectedDelivery).split(',')[0] || 'Pickup'}
+                deliveryCity={getDeliveryLocation(selectedDelivery).split(',')[0] || 'Delivery'}
                 deliveryStatus={selectedDelivery.status}
               />
               <hr className="card-divider" style={{ margin: '20px 0' }} />
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px', fontSize: '13.5px' }}>
                 <div>
                   <span className="text-muted" style={{ display: 'block', fontSize: '10px', fontWeight: '700' }}>PARCEL ID</span>
-                  <span className="font-semibold" style={{ fontFamily: 'monospace' }}>{selectedDelivery.parcelId?.slice(0, 10)}...</span>
+                  <span className="font-semibold" style={{ fontFamily: 'monospace' }}>{String(selectedDelivery.parcelId || getParcel(selectedDelivery).parcelId || '—').slice(0, 10)}...</span>
                 </div>
                 <div>
                   <span className="text-muted" style={{ display: 'block', fontSize: '10px', fontWeight: '700' }}>STATUS</span>
@@ -121,7 +152,7 @@ export default function AdminDeliveries() {
                 </div>
                 <div>
                   <span className="text-muted" style={{ display: 'block', fontSize: '10px', fontWeight: '700' }}>TRAVELER</span>
-                  <span className="font-semibold">{selectedDelivery.travelerId || 'Unknown'}</span>
+                  <span className="font-semibold">{selectedDelivery.travelerId || selectedDelivery.traveler?.id || 'Unknown'}</span>
                 </div>
                 <div>
                   <span className="text-muted" style={{ display: 'block', fontSize: '10px', fontWeight: '700' }}>EARNINGS</span>

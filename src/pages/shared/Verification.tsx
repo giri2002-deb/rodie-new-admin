@@ -1,179 +1,218 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { ArrowLeft, ShieldCheck, Upload, CheckCircle, Clock, AlertTriangle, FileText, Camera } from 'lucide-react';
-import { axiosClient } from '../../api/axiosClient';
+import { verificationApi, TravelerVerificationRequest } from '../../api/verificationApi';
+import { TravelerVerification } from '../../types';
+import { AlertTriangle, ArrowLeft, CheckCircle, Clock, Loader2, ShieldCheck } from 'lucide-react';
 
-interface VerificationDoc {
-  type: string;
-  label: string;
-  icon: React.ReactNode;
-  description: string;
-}
+type VerificationForm = Omit<TravelerVerificationRequest, 'documents'>;
 
-const VERIFICATION_DOCS: VerificationDoc[] = [
-  { type: 'government_id', label: 'Government ID', icon: <FileText size={24} />, description: 'Aadhaar Card, PAN Card, Passport, or Voter ID' },
-  { type: 'selfie', label: 'Selfie Photo', icon: <Camera size={24} />, description: 'A clear photo of your face for identity match' },
-  { type: 'address_proof', label: 'Address Proof', icon: <FileText size={24} />, description: 'Utility bill, bank statement, or any address document' }
-];
+const EMPTY_FORM: VerificationForm = {
+  fullName: '',
+  phone: '',
+  governmentIdType: 'AADHAAR',
+  governmentIdNumber: '',
+  governmentIdUrl: '',
+  selfieUrl: '',
+  vehicleType: 'CAR',
+  vehicleNumber: '',
+  drivingLicenseNumber: '',
+  drivingLicenseUrl: '',
+  address: ''
+};
+
+const getApiMessage = (error: any) =>
+  error.response?.data?.message || error.message || 'An unexpected error occurred.';
 
 export default function Verification() {
   const navigate = useNavigate();
-  const { currentUser } = useApp();
-
-  const [uploads, setUploads] = useState<Record<string, string>>({});
+  const { currentUser, currentRole } = useApp();
+  const [verification, setVerification] = useState<TravelerVerification | null>(null);
+  const [form, setForm] = useState<VerificationForm>({
+    ...EMPTY_FORM,
+    fullName: currentUser?.displayName || currentUser?.username || '',
+    phone: currentUser?.mobile || ''
+  });
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
 
-  if (!currentUser) {
-    navigate('/login');
-    return null;
-  }
+  const loadStatus = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await verificationApi.getMine();
+      setVerification(result);
+    } catch (requestError: any) {
+      setError(getApiMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const handleFileChange = (docType: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setUploads(prev => ({ ...prev, [docType]: reader.result as string }));
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const missing = VERIFICATION_DOCS.filter(d => !uploads[d.type]);
-    if (missing.length > 0) {
-      setError(`Please upload: ${missing.map(m => m.label).join(', ')}`);
+  useEffect(() => {
+    if (!currentUser) {
+      navigate('/login');
       return;
     }
+    if (currentRole === 'TRAVELER') void loadStatus();
+  }, [currentUser, currentRole, navigate, loadStatus]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setSubmitting(true);
     setError('');
     try {
-      await axiosClient.post('/users/me/verification', { documents: uploads });
-      setSubmitted(true);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to submit. Please try again.');
+      const payload: TravelerVerificationRequest = {
+        ...form,
+        documents: [{
+          documentType: form.governmentIdType,
+          documentNumber: form.governmentIdNumber,
+          documentUrl: form.governmentIdUrl
+        }]
+      };
+      const result = await verificationApi.submit(payload);
+      setVerification(result);
+      if (!result?.status) await loadStatus();
+    } catch (requestError: any) {
+      setError(getApiMessage(requestError));
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (submitted) {
-    return (
-      <div className="verification-page">
-        <div className="card text-center" style={{ maxWidth: '480px', margin: '0 auto', padding: '48px 32px' }}>
-          <div style={{ width: '72px', height: '72px', borderRadius: '50%', backgroundColor: 'rgba(16, 185, 129, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
-            <Clock size={36} color="var(--color-warning)" />
-          </div>
-          <h2 className="card-title" style={{ fontSize: '22px', marginBottom: '12px' }}>Documents Submitted!</h2>
-          <p className="text-muted" style={{ lineHeight: '1.6', marginBottom: '24px' }}>
-            Your verification documents have been submitted for review. Our team will verify them within <strong>24–48 hours</strong>.
-            You'll receive a notification once approved.
-          </p>
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button className="btn btn-secondary btn-block" onClick={() => navigate(-1)}>Go Back</button>
-            <button className="btn btn-primary btn-block" onClick={() => navigate('/profile')}>View Profile</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!currentUser) return null;
 
-  const isAlreadyVerified = (currentUser as any).isVerified || (currentUser as any).verified;
+  const updateField = (field: keyof VerificationForm, value: string) => {
+    setForm(previous => ({ ...previous, [field]: value }));
+  };
+
+  const field = (
+    key: keyof VerificationForm,
+    label: string,
+    options: { type?: string; required?: boolean; placeholder?: string } = {}
+  ) => (
+    <label key={key} className="verification-field">
+      <span className="form-label">{label}</span>
+      <input
+        className="form-control"
+        type={options.type || 'text'}
+        value={form[key]}
+        onChange={event => updateField(key, event.target.value)}
+        placeholder={options.placeholder}
+        required={options.required !== false}
+      />
+    </label>
+  );
 
   return (
     <div className="verification-page">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
+      <div className="wizard-header" style={{ marginBottom: '24px' }}>
         <button className="back-btn-text" onClick={() => navigate(-1)}>
           <ArrowLeft size={18} /> Back
         </button>
-        <h2 className="page-title">Identity Verification</h2>
+        <h2 className="page-title">Traveler Verification</h2>
       </div>
 
-      {isAlreadyVerified ? (
-        <div className="card" style={{ maxWidth: '560px', margin: '0 auto', padding: '40px 32px', textAlign: 'center' }}>
-          <div style={{ width: '72px', height: '72px', borderRadius: '50%', backgroundColor: 'rgba(16, 185, 129, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
-            <CheckCircle size={36} color="var(--color-success)" />
-          </div>
-          <h3 className="card-title" style={{ fontSize: '22px', marginBottom: '12px' }}>You're Verified!</h3>
-          <p className="text-muted" style={{ lineHeight: '1.6', marginBottom: '24px' }}>
-            Your identity has been successfully verified. You have full access to all platform features.
-          </p>
-          <button className="btn btn-primary" onClick={() => navigate('/profile')}>Back to Profile</button>
+      {currentRole !== 'TRAVELER' ? (
+        <div className="card text-center" style={{ maxWidth: '560px', margin: '0 auto', padding: '32px' }}>
+          <h3>Traveler verification</h3>
+          <p className="text-muted">Switch to the Traveler role to submit or review traveler verification.</p>
+        </div>
+      ) : loading ? (
+        <div className="card text-center" style={{ maxWidth: '560px', margin: '0 auto', padding: '40px' }}>
+          <Loader2 className="animate-spin" size={28} style={{ margin: '0 auto 12px' }} />
+          <p className="text-muted">Loading verification status...</p>
         </div>
       ) : (
-        <div style={{ maxWidth: '680px', margin: '0 auto' }}>
-          {/* Banner */}
-          <div style={{ backgroundColor: 'rgba(245, 158, 11, 0.05)', border: '1px solid var(--color-warning)', borderRadius: 'var(--radius-md)', padding: '16px 20px', display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '28px' }}>
-            <AlertTriangle size={20} color="var(--color-warning)" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <p className="font-semibold" style={{ color: '#b45309', marginBottom: '4px' }}>Verification Required</p>
-              <p style={{ fontSize: '13.5px', color: '#b45309', lineHeight: '1.5' }}>
-                Upload all 3 documents below to unlock full sender and traveler features. Your data is encrypted and never shared.
-              </p>
+        <div style={{ maxWidth: '760px', margin: '0 auto' }}>
+          {error && (
+            <div className="alert-message error-alert" role="alert" style={{ marginBottom: '20px' }}>
+              <AlertTriangle size={17} /> {error}
+              {!verification && <button className="btn btn-secondary btn-sm" onClick={() => void loadStatus()}>Retry</button>}
             </div>
-          </div>
+          )}
 
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '28px' }}>
-              {VERIFICATION_DOCS.map((doc) => {
-                const uploaded = !!uploads[doc.type];
-                return (
-                  <div key={doc.type} className="card" style={{ padding: '20px', borderLeft: `4px solid ${uploaded ? 'var(--color-success)' : 'var(--color-border)'}`, transition: 'border-color 0.3s' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                        <div style={{ width: '44px', height: '44px', borderRadius: '10px', backgroundColor: uploaded ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: uploaded ? 'var(--color-success)' : 'var(--color-primary)', flexShrink: 0 }}>
-                          {uploaded ? <CheckCircle size={24} /> : doc.icon}
-                        </div>
-                        <div>
-                          <h4 className="font-semibold" style={{ fontSize: '15px', marginBottom: '2px' }}>{doc.label}</h4>
-                          <p className="text-muted" style={{ fontSize: '12.5px' }}>{doc.description}</p>
-                        </div>
-                      </div>
-                      {uploaded && (
-                        <span className="badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.1)', color: 'var(--color-success)', flexShrink: 0 }}>Uploaded ✓</span>
-                      )}
-                    </div>
+          {verification?.status === 'APPROVED' && (
+            <div className="card text-center" style={{ padding: '40px 32px' }}>
+              <CheckCircle size={44} color="var(--color-success)" style={{ margin: '0 auto 16px' }} />
+              <h3>Traveler verification approved</h3>
+              <p className="text-muted">You can now search for parcels and apply for deliveries.</p>
+              <button className="btn btn-primary" onClick={() => navigate('/traveler/packages')}>Find Packages</button>
+            </div>
+          )}
 
-                    {/* Preview */}
-                    {uploads[doc.type] && (
-                      <div style={{ marginTop: '16px', borderRadius: '8px', overflow: 'hidden', maxHeight: '150px' }}>
-                        <img src={uploads[doc.type]} alt={doc.label} style={{ width: '100%', maxHeight: '150px', objectFit: 'cover', borderRadius: '8px' }} />
-                      </div>
-                    )}
+          {verification?.status === 'PENDING' && (
+            <div className="card" role="status" style={{ padding: '28px', borderLeft: '4px solid var(--color-warning)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <Clock size={28} color="var(--color-warning)" />
+                <div>
+                  <h3 style={{ margin: 0 }}>Pending Admin Approval</h3>
+                  <p className="text-muted" style={{ margin: '6px 0 0' }}>
+                    Your verification is under review. Parcel search and delivery applications will be available after approval.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '16px', cursor: 'pointer', padding: '9px 18px', border: `1.5px solid ${uploaded ? 'var(--color-success)' : 'var(--color-primary)'}`, borderRadius: 'var(--radius-sm)', color: uploaded ? 'var(--color-success)' : 'var(--color-primary)', fontSize: '13.5px', fontWeight: '600', transition: 'all 0.2s' }}>
-                      <Upload size={14} />
-                      {uploaded ? 'Replace File' : 'Upload File'}
-                      <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} onChange={(e) => handleFileChange(doc.type, e)} />
+          {(verification?.status === 'NOT_SUBMITTED' || verification?.status === 'REJECTED') && !loading && (
+            <>
+              {verification?.status === 'REJECTED' && (
+                <div className="alert-message error-alert" role="status" style={{ marginBottom: '20px' }}>
+                  <AlertTriangle size={17} />
+                  <span>
+                    Verification rejected. {verification.rejectionReason || verification.remarks || 'Please review your details and submit again.'}
+                  </span>
+                </div>
+              )}
+              <div className="card" style={{ padding: '24px', marginBottom: '20px' }}>
+                <h3 style={{ marginTop: 0 }}>Submit traveler details</h3>
+                <p className="text-muted">Provide your identity, vehicle, and document details for admin review.</p>
+                <form onSubmit={handleSubmit}>
+                  <div className="verification-form-grid">
+                    {field('fullName', 'Full name')}
+                    {field('phone', 'Phone number', { type: 'tel' })}
+                    <label className="verification-field">
+                      <span className="form-label">Government ID type</span>
+                      <select className="form-control" value={form.governmentIdType} onChange={event => updateField('governmentIdType', event.target.value)}>
+                        {['AADHAAR', 'PAN', 'PASSPORT', 'VOTER_ID', 'OTHER'].map(value => <option key={value}>{value}</option>)}
+                      </select>
+                    </label>
+                    {field('governmentIdNumber', 'Government ID number')}
+                    {field('governmentIdUrl', 'Government ID document URL', { type: 'url', placeholder: 'https://...' })}
+                    {field('selfieUrl', 'Selfie URL', { type: 'url', placeholder: 'https://...' })}
+                    <label className="verification-field">
+                      <span className="form-label">Vehicle type</span>
+                      <select className="form-control" value={form.vehicleType} onChange={event => updateField('vehicleType', event.target.value)}>
+                        {['CAR', 'BIKE', 'VAN', 'OTHER'].map(value => <option key={value}>{value}</option>)}
+                      </select>
+                    </label>
+                    {field('vehicleNumber', 'Vehicle number')}
+                    {field('drivingLicenseNumber', 'Driving license number')}
+                    {field('drivingLicenseUrl', 'Driving license URL', { type: 'url', placeholder: 'https://...' })}
+                    <label className="verification-field verification-address">
+                      <span className="form-label">Address</span>
+                      <textarea className="form-control" value={form.address} onChange={event => updateField('address', event.target.value)} required rows={3} />
                     </label>
                   </div>
-                );
-              })}
-            </div>
-
-            {error && (
-              <div style={{ backgroundColor: 'rgba(239, 68, 68, 0.05)', border: '1px solid var(--color-error)', borderRadius: '8px', padding: '12px 16px', color: 'var(--color-error)', fontSize: '13.5px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertTriangle size={16} /> {error}
+                  {error && <p className="text-error" role="alert">{error}</p>}
+                  <button className="btn btn-primary" type="submit" disabled={submitting || !!error && !verification}>
+                    {submitting ? <><Loader2 className="animate-spin" size={16} /> Submitting...</> : <><ShieldCheck size={16} /> Submit for verification</>}
+                  </button>
+                </form>
               </div>
-            )}
-
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => navigate(-1)}>Cancel</button>
-              <button type="submit" className="btn btn-primary" style={{ flex: 2 }} disabled={submitting}>
-                {submitting ? 'Submitting...' : <><ShieldCheck size={16} style={{ display: 'inline', marginRight: '8px' }} />Submit for Verification</>}
-              </button>
-            </div>
-          </form>
+            </>
+          )}
         </div>
       )}
 
       <style>{`
         .verification-page { text-align: left; }
-        .back-btn-text { background: none; border: none; color: var(--color-text-secondary); font-size: 15px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: var(--transition); }
-        .back-btn-text:hover { color: var(--color-primary); }
+        .verification-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
+        .verification-field { display: flex; flex-direction: column; gap: 6px; }
+        .verification-address { grid-column: 1 / -1; }
+        @media (max-width: 640px) { .verification-form-grid { grid-template-columns: 1fr; } .verification-address { grid-column: auto; } }
       `}</style>
     </div>
   );
